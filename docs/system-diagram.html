@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AdvisorDraft — System Overview</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  :root { --ink:#16211f; --muted:#5c6b66; --line:#dedad0; --accent:#1f6f5c; --bg:#ffffff; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;
+         color:var(--ink); background:#f2f0e8; margin:0; padding:32px; }
+  .page { max-width:1180px; margin:0 auto; background:var(--bg);
+           border:1px solid var(--line); border-radius:14px; padding:40px 48px 48px;
+           box-shadow:0 6px 28px rgba(0,0,0,.07); }
+  h1 { font-size:24px; margin:0 0 4px; letter-spacing:-.02em; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 28px; }
+  h2 { font-size:15px; text-transform:uppercase; letter-spacing:.08em;
+       color:var(--accent); margin:34px 0 10px; }
+  .diagram { border:1px solid var(--line); border-radius:10px; padding:18px;
+             background:#fafbfa; overflow-x:auto; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px 26px; margin-top:18px;
+            font-size:12.5px; color:var(--muted); }
+  .legend b { color:var(--ink); }
+  .foot { margin-top:34px; padding-top:18px; border-top:1px solid var(--line);
+          font-size:12.5px; color:var(--muted); display:flex; justify-content:space-between; }
+  .pill { display:inline-block; background:#e6f0ec; color:#1f6f5c; font-weight:600;
+          font-size:11px; padding:3px 9px; border-radius:999px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>AdvisorDraft &mdash; AI-Assisted Consultations <span class="pill">SYSTEM OVERVIEW</span></h1>
+  <p class="sub">Client question &rarr; payment &rarr; AI draft &rarr; human review &rarr; approved email</p>
+
+  <h2>1 &mdash; The consultation pipeline</h2>
+  <div class="diagram">
+    <pre class="mermaid">
+flowchart LR
+  C([Client<br/>submits question]) -->|POST /consultations| PAY{{Stripe Checkout<br/>real or mock}}
+  PAY -->|payment confirmed| RAG[[RAG agent<br/>TF-IDF over gov.uk/HMRC docs]]
+  RAG --> DRAFT[(Draft + sources<br/>+ confidence score)]
+  DRAFT --> ADMIN[/Admin review queue<br/>edit &middot; approve/]
+  ADMIN -->|approved| MAIL[Client email<br/>final answer only]
+  ADMIN -.->|never auto-sent| C
+  classDef sys fill:#e6f0ec,stroke:#1f6f5c,color:#154f42;
+  classDef store fill:#eef4ff,stroke:#3b6fd4,color:#1f3d80;
+  classDef ext fill:#fff3e0,stroke:#e08a1e,color:#7a4a06;
+  class RAG,ADMIN sys;
+  class DRAFT store;
+  class C,PAY,MAIL ext;
+    </pre>
+  </div>
+
+  <h2>2 &mdash; Why review is structural, not a policy note</h2>
+  <div class="diagram">
+    <pre class="mermaid">
+flowchart TB
+  A[Retrieved guidance excerpts] --> B[Drafting prompt:<br/>never state a figure not in the excerpts]
+  B --> C[Draft + confidence score]
+  C --> D{confidence below<br/>threshold?}
+  D -->|yes| E["weak KB match" flag<br/>shown in admin UI]
+  D -->|no| F[Drafted, unflagged]
+  E --> G[Sits in review queue<br/>— editable, unsent]
+  F --> G
+  G --> H{Bookkeeper approves?}
+  H -->|no| G
+  H -->|yes| I[Email sent —<br/>only path to the client]
+  classDef sys fill:#e6f0ec,stroke:#1f6f5c,color:#154f42;
+  class B,G sys;
+    </pre>
+  </div>
+
+  <div class="legend">
+    <span><b>No auto-send path</b> &mdash; there is no code route from AI draft to client inbox that skips the admin approval step</span>
+    <span><b>Confidence is visible, not hidden</b> &mdash; weak knowledge-base matches are flagged in the UI, not silently treated the same as strong ones</span>
+    <span><b>Everything degrades gracefully</b> &mdash; no LLM key, no Stripe key, no email key: the full flow still runs, end to end, for review before any credential is wired up</span>
+  </div>
+
+  <div class="foot">
+    <span>AdvisorDraft &mdash; reference AI-consultation build</span>
+    <span>Waseem Ahmad &mdash; AI / Automation Engineer</span>
+  </div>
+</div>
+<script>mermaid.initialize({ startOnLoad:true, theme:"base",
+  themeVariables:{ fontFamily:"Inter, -apple-system, Arial, sans-serif", fontSize:"14px",
+  primaryColor:"#ffffff", primaryBorderColor:"#c4ccd2", lineColor:"#8a949c", primaryTextColor:"#16211f" }});</script>
+</body>
+</html>

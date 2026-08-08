@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AdvisorDraft — Consultation Lifecycle</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  :root { --ink:#16211f; --muted:#5c6b66; --line:#dedad0; --accent:#1f6f5c; --bg:#ffffff; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;
+         color:var(--ink); background:#f2f0e8; margin:0; padding:32px; }
+  .page { max-width:1180px; margin:0 auto; background:var(--bg);
+           border:1px solid var(--line); border-radius:14px; padding:40px 48px 48px;
+           box-shadow:0 6px 28px rgba(0,0,0,.07); }
+  h1 { font-size:24px; margin:0 0 4px; letter-spacing:-.02em; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 28px; }
+  .diagram { border:1px solid var(--line); border-radius:10px; padding:18px;
+             background:#fafbfa; overflow-x:auto; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px 26px; margin-top:18px;
+            font-size:12.5px; color:var(--muted); }
+  .legend b { color:var(--ink); }
+  .foot { margin-top:34px; padding-top:18px; border-top:1px solid var(--line);
+          font-size:12.5px; color:var(--muted); display:flex; justify-content:space-between; }
+  .pill { display:inline-block; background:#e6f0ec; color:#1f6f5c; font-weight:600;
+          font-size:11px; padding:3px 9px; border-radius:999px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>AdvisorDraft &mdash; Consultation Lifecycle <span class="pill">SEQUENCE</span></h1>
+  <p class="sub">One question, end to end &middot; including the zero-credential fallback path</p>
+
+  <div class="diagram">
+    <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant U as Client
+  participant W as FastAPI app
+  participant S as Stripe (or mock)
+  participant K as Knowledge base<br/>(TF-IDF)
+  participant R as RAG drafting agent
+  participant B as Bookkeeper (/admin)
+  participant E as Email (Resend or dry-run)
+
+  U->>W: POST /consultations (name, email, question)
+  W->>W: create record: awaiting_payment
+  W->>S: create checkout session
+  alt STRIPE_SECRET_KEY set
+    S->>S: real test-mode Checkout Session
+  else no key
+    S->>S: mock checkout page
+  end
+  S-->>U: redirect to pay
+  U->>S: completes payment
+  S->>W: webhook (or mock /confirm)
+  W->>W: status = paid
+  W->>R: draft(question)
+  R->>K: search(question, top_k=3)
+  K-->>R: ranked articles + scores
+  R->>R: compose draft (LLM or extractive),<br/>never states a figure not in the excerpts
+  R-->>W: draft, sources, confidence
+  W->>W: status = drafted<br/>(flag "weak KB match" if confidence low)
+  B->>W: GET /admin — sees draft, sources, confidence
+  B->>W: edits if needed
+  B->>W: POST /admin/{id}/approve
+  W->>E: send final answer
+  E-->>U: email received
+  W->>W: status = approved_sent
+  Note over R,B: No path from R to U exists that skips B
+    </pre>
+  </div>
+
+  <div class="legend">
+    <span><b>Review is a hard gate, not a soft one</b> &mdash; the state machine has no transition from "drafted" to "sent" that doesn't pass through an explicit admin approval call</span>
+    <span><b>Same code, two modes</b> &mdash; Stripe and email both run in a working mock/dry-run mode without credentials, and switch to real calls the moment keys are set, with no other change</span>
+    <span><b>Confidence travels with the draft</b> &mdash; the bookkeeper sees the same score the routing logic would use, not a hidden internal number</span>
+  </div>
+
+  <div class="foot">
+    <span>AdvisorDraft &mdash; reference AI-consultation build</span>
+    <span>Waseem Ahmad &mdash; AI / Automation Engineer</span>
+  </div>
+</div>
+<script>mermaid.initialize({ startOnLoad:true, theme:"base",
+  themeVariables:{ fontFamily:"Inter, -apple-system, Arial, sans-serif", fontSize:"14px",
+  primaryColor:"#ffffff", primaryBorderColor:"#c4ccd2", lineColor:"#8a949c", primaryTextColor:"#16211f" }});</script>
+</body>
+</html>
